@@ -1,0 +1,233 @@
+"use client";
+import React, { useEffect, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import DataTable from "@/components/Templates/reactTable";
+import axios from "axios";
+import { useCurrentUser } from "@/app/hooks/use-current-user";
+import { FaUsers } from "react-icons/fa";
+import Swal from "sweetalert2";
+import MediumTitle from "@/components/atoms/MediumTitle";
+ 
+import HashloaderComponent from "@/components/Templates/hashloader";
+
+function showSideAlert(message, type) {
+  const Toast = Swal.mixin({
+    toast: true,
+    position: "top-end",
+    showConfirmButton: false,
+    timer: 5000,
+    timerProgressBar: true,
+    customClass: {
+      container: "side-alert-container",
+      popup: `side-alert-${type}`,
+      title: "side-alert-title",
+      icon: "side-alert-icon",
+    },
+  });
+
+  Toast.fire({
+    icon: type,
+    title: message,
+  });
+}
+
+
+
+const Approver2 = () => {
+
+  const user = useCurrentUser();
+
+  const showdata = async () => {
+    try {
+      window.location.href = `${process.env.NEXT_PUBLIC_URL}/employee/importUpdateReqFieldsEmpMst?compcode=${user?.Comp_Code}`;
+    }
+    catch (error) {
+      console.error("Error occurred while making the get request:", error);
+    }
+
+  }
+
+  const [excelfile, setFile] = useState();
+  const [isLoadingonpage, setisLoadingonpage] = useState(false);
+  const [tabledata, setTabledata] = useState([]);
+  const [erroredData, setErroredData] = useState([]);
+  const [correctData, setCorrectData] = useState([]);
+  const [apiResponse, setApiResponse] = useState([]);
+  const [columns, setColumns] = useState([]);
+  let fileInputRef = useRef(null);
+ 
+  const generateColumns = (data) => {
+    if (!data?.length) return [];
+
+    return Object.keys(data[0]).map((key) => ({
+      Header: key,
+      accessor: key,
+      Cell: ({ value }) =>
+        key.toLowerCase().includes("reason") ? (
+          <span className="text-exit">{value}</span>
+        ) : (
+          value
+        ),
+    }));
+  };
+
+
+  const handleButtonClick = async () => {
+    try {
+      setTabledata([])
+      setisLoadingonpage(true);
+      const formData = new FormData();
+      formData.append("excel", excelfile, excelfile.name);
+      const response = await axios.post(
+        `${process.env.NEXT_PUBLIC_URL}/employee/updateEmployeeDynamic`,
+        formData,
+        {
+          headers: {
+            "Content-Type": "multipart/form-data", // Set the content type for Excel files
+            compcode: user?.Comp_Code, name: user?.name,
+          },
+        }
+      );
+
+      console.log(response);
+      setTabledata(response.data.RejectedRecords);
+      setColumns(generateColumns(response.data.RejectedRecords));
+      setApiResponse(response.data); // Save response
+      if (response.status == 200) {
+        setErroredData(response.data.ErroredData);
+        setCorrectData(response.data.CorrectData);
+        setTabledata(response.data.ErroredData)
+        showSideAlert(response?.data?.Message, 'success');
+        setisLoadingonpage(false);
+
+      }
+
+      console.log("File uploaded successfully:", response.data);
+    } catch (error) {
+      showSideAlert(error?.response?.data?.Message || "Error! Invalid Format", "error");
+      setisLoadingonpage(false);
+
+      console.error("Error uploading file:", error);
+    }
+  };
+  
+
+  const handleChange = (event) => {
+    const file = event.target.files[0];
+    if (file) {
+      const extension = file.name.split('.').pop().toLowerCase();
+      if (extension === 'xlsx' || extension === 'xls') {
+        setFile(file);
+      } else {
+        setFile(null);
+        fileInputRef.current.value = '';
+        alert('Please select a valid Excel file.');
+      }
+    }
+  };
+  const abcd = () => {
+  }
+
+
+  const handleCorrectDataClick = () => {
+    if (!apiResponse) return;
+    setTabledata(apiResponse.UpdatedRecords);
+    setColumns(generateColumns(apiResponse.UpdatedRecords));
+  };
+
+  const handleErrorDataClick = () => {
+    if (!apiResponse) return;
+    setTabledata(apiResponse.RejectedRecords);
+    setColumns(generateColumns(apiResponse.RejectedRecords));
+  };
+
+
+
+
+  return (
+    <div className="grid grid-cols-12 gap-4">
+      <div className="col-span-12 ">
+        <div className="rounded-t bg-white dark:bg-dark px-6 py-2">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div className="flex">
+              <FaUsers size={34} className="mt-1" title="Payroll" />
+              <MediumTitle text="Update Required Fields Employee Master" />
+            </div>
+            <div className="flex justify-between gap-x-2">
+
+              <Button variant={"save"} onClick={showdata}>
+                Download Sample
+              </Button>
+              <Button variant={"print"} onClick={() => window.history.back()}>
+                Back
+              </Button>
+
+            </div>
+          </div>
+        </div>
+
+        <div className="p-3 dark:bg-primary dark:bg-opacity-10">
+          <div className="flex gap-4">
+            <input
+              type="file"
+              className="lg:w-1/4 md:w-1/2 flex h-9 w-full rounded-md dark:bg-input bg-white px-3 py-1 text-sm shadow-sm transition-colors file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-slate-950 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-800 dark:placeholder:text-slate-400 dark:focus-visible:ring-slate-300"
+              accept=".xlsx, .xls"
+              onChange={handleChange}
+              ref={fileInputRef}
+            />
+            <Button variant={"save"} onClick={handleButtonClick}>
+              Import
+            </Button>
+          </div>
+        </div>
+      </div>
+
+      <div className="col-span-12 px-4 py-2">
+        <div className="flex flex-wrap items-center gap-4 font-bold">
+          {/* Counts */}
+          <div className="text-save">
+            Imported Rows :- {correctData?.length}
+          </div>
+          <div className="text-exit">
+            Non-Imported Rows :- {erroredData?.length}
+          </div>
+
+          {/* Buttons */}
+          <Button
+            variant="outline"
+            className="ml-4"
+            onClick={handleCorrectDataClick}
+          >
+            Imported Data
+          </Button>
+          <Button
+            variant="outline"
+            onClick={handleErrorDataClick}
+          >
+            Non-Imported Data
+          </Button>
+        </div>
+      </div>
+
+      {/* Data Table */}
+      <div className="col-span-12 mt-2 items-center shadow dark:bg-primary dark:bg-opacity-10">
+        <DataTable
+          onRowDoubleClick={abcd}
+          columns={columns}
+          selectValue="UTD"
+          data={tabledata}
+          height="350px"
+          filterPosition="FilterData"
+          numericFilterColumns={[]}
+        />
+      </div>
+
+      <HashloaderComponent isLoading={isLoadingonpage} />
+    </div>
+  );
+
+};
+
+export default Approver2;
+
+

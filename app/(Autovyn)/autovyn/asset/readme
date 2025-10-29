@@ -1,0 +1,115 @@
+// To implement depreciation for fixed assets with various depreciation methods 
+
+
+// Database Schema
+fixedAssets(
+    ...fixedAssets,
+    purchase_date DATE,
+    cost DECIMAL(10, 2),
+    useful_life INT,
+    salvage_value DECIMAL(10, 2),
+    depreciation_method VARCHAR(50)
+);
+
+
+
+//Depreciation Calculation Functions
+
+//Straight-Line Depreciation
+function calculateStraightLineDepreciation(cost, salvageValue, usefulLife, purchaseDate) {
+    const currentDate = new Date();
+    const yearsPassed = currentDate.getFullYear() - purchaseDate.getFullYear();
+    const annualDepreciation = (cost - salvageValue) / usefulLife;
+    const accumulatedDepreciation = Math.min(annualDepreciation * yearsPassed, cost - salvageValue);
+    const currentValue = cost - accumulatedDepreciation;
+
+    return {
+        annualDepreciation,
+        accumulatedDepreciation,
+        currentValue
+    };
+}
+
+//Declining Balance Depreciation
+function calculateDecliningBalanceDepreciation(cost, salvageValue, usefulLife, purchaseDate, rate = 2) {
+    const currentDate = new Date();
+    const yearsPassed = currentDate.getFullYear() - purchaseDate.getFullYear();
+    let accumulatedDepreciation = 0;
+    let currentValue = cost;
+
+    for (let i = 0; i < yearsPassed; i++) {
+        const annualDepreciation = currentValue * (rate / usefulLife);
+        accumulatedDepreciation += annualDepreciation;
+        currentValue -= annualDepreciation;
+    }
+
+    return {
+        accumulatedDepreciation: Math.min(accumulatedDepreciation, cost - salvageValue),
+        currentValue: Math.max(currentValue, salvageValue)
+    };
+}
+
+
+//Units of Production Depreciation
+function calculateUnitsOfProductionDepreciation(cost, salvageValue, totalUnits, unitsProduced) {
+    const depreciationPerUnit = (cost - salvageValue) / totalUnits;
+    const accumulatedDepreciation = unitsProduced * depreciationPerUnit;
+    const currentValue = cost - accumulatedDepreciation;
+
+    return {
+        depreciationPerUnit,
+        accumulatedDepreciation: Math.min(accumulatedDepreciation, cost - salvageValue),
+        currentValue: Math.max(currentValue, salvageValue)
+    };
+}
+
+
+//Sum-of-the-Years' Digits Depreciation
+function calculateSumOfYearsDigitsDepreciation(cost, salvageValue, usefulLife, purchaseDate) {
+    const currentDate = new Date();
+    const yearsPassed = currentDate.getFullYear() - purchaseDate.getFullYear();
+    const sumOfYears = (usefulLife * (usefulLife + 1)) / 2;
+    let accumulatedDepreciation = 0;
+
+    for (let i = 0; i < yearsPassed; i++) {
+        const annualDepreciation = ((usefulLife - i) / sumOfYears) * (cost - salvageValue);
+        accumulatedDepreciation += annualDepreciation;
+    }
+
+    const currentValue = cost - accumulatedDepreciation;
+
+    return {
+        accumulatedDepreciation: Math.min(accumulatedDepreciation, cost - salvageValue),
+        currentValue: Math.max(currentValue, salvageValue)
+    };
+}
+
+
+//in the API ENDPOINTS
+switch (asset.depreciation_method) {
+    case 'straight-line':
+        depreciationResult = calculateStraightLineDepreciation(asset.cost, asset.salvage_value, asset.useful_life, new Date(asset.purchase_date));
+        break;
+    case 'declining-balance':
+        depreciationResult = calculateDecliningBalanceDepreciation(asset.cost, asset.salvage_value, asset.useful_life, new Date(asset.purchase_date));
+        break;
+    case 'units-of-production':
+        const totalUnits = await getTotalUnits(assetId); // Fetch total units from the database
+        const unitsProduced = await getUnitsProduced(assetId); // Fetch produced units from the database
+        depreciationResult = calculateUnitsOfProductionDepreciation(asset.cost, asset.salvage_value, totalUnits, unitsProduced);
+        break;
+    case 'sum-of-the-years-digits':
+        depreciationResult = calculateSumOfYearsDigitsDepreciation(asset.cost, asset.salvage_value, asset.useful_life, new Date(asset.purchase_date));
+        break;
+    default:
+        return res.status(400).send('Invalid depreciation method');
+}
+
+
+// frontend
+<div>
+    <h2>Depreciation Details</h2>
+    <p>Annual Depreciation: {depreciationData.annualDepreciation}</p>
+    <p>Accumulated Depreciation: {depreciationData.accumulatedDepreciation}</p>
+    <p>Current Value: {depreciationData.currentValue}</p>
+</div>

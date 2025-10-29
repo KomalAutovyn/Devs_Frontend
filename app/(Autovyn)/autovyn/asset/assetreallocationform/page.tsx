@@ -1,0 +1,906 @@
+"use client";
+import { useCurrentUser } from "@/app/hooks/use-current-user";
+import Fselect from "@/components/atoms/Fselect";
+import FselectAsset from "@/components/atoms/Fselectasset";
+import Ainput from "@/components/atoms/Input";
+import MediumTitle from "@/components/atoms/MediumTitle";
+import { Button } from "@/components/ui/button";
+import axios from "axios";
+import { useToast } from "@/components/ui/use-toast";
+import React, { useEffect, useState } from "react";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import DataTable from "../assetissue/DirectAssetIssue/_approverTable";
+import HashloaderComponent from "@/components/Templates/hashloader";
+import { useSearchParams } from "next/navigation";
+import { AiOutlineAudit } from "react-icons/ai";
+
+interface PurchaseReq {
+  Category: string | null;
+  SubCategory: string | null;
+  Transfer_Date: string | null;
+  reallocation_date: string | null;
+  Asset_Product: string | null;
+  Manufacturer: string | null;
+  SerialNo: string | null;
+  Model: string | null;
+  Quantity: string | null;
+  Description: string | null;
+  Remark: string | null;
+  Created_By: string | null;
+}
+
+const PurchaseOrder = () => {
+  const user = useCurrentUser();
+  const { toast } = useToast();
+  const searchParams = useSearchParams();
+  const search = searchParams.get("UTD");
+  function getCurrentDate(monthsBack = 0) {
+    const today = new Date();
+    today.setMonth(today.getMonth() - monthsBack);
+    const year = today.getFullYear();
+    let month = today.getMonth() + 1;
+    let day = today.getDate();
+    if (month < 10) {
+      month = "0" + month;
+    }
+    if (day < 10) {
+      day = "0" + day;
+    }
+    return `${year}-${month}-${day}`;
+  }
+  const initialPurchaseReq: PurchaseReq = {
+    Category: null,
+    SubCategory: null,
+    Asset_Product: null,
+    Transfer_Date: getCurrentDate(),
+    reallocation_date: getCurrentDate(),
+    Manufacturer: null,
+    SerialNo: null,
+    Model: null,
+    Quantity: null,
+    Description: null,
+    Remark: null,
+    Created_By: user?.name,
+  };
+  const [formData, setformData] = useState<PurchaseReq>(initialPurchaseReq);
+  const [isClicked, setIsClicked] = useState(false);
+  const [branch, setBranch] = useState([]);
+  const [Itemname, setItemname] = useState([]);
+  const [issueQuantity, setissueQuantity] = useState();
+  const [currentIndex, setcurrentIndex] = useState();
+  const [selectAsset, setSelectAsset] = useState([]);
+  const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [selectedRowIds, setselectedRowIds] = useState([]);
+  const [totalIssueQty, setTotalIssueQty] = useState(0);
+  const [focusedIndex, setFocusedIndex] = useState(null);
+  const [IssuedAsset, setIssuedAsset] = useState([]);
+  const [Assetcategory, setAssetcategory] = useState([]);
+  const [AssetSubcategory, setAssetSubcategory] = useState([]);
+  const [Asset_Product, setAsset_Product] = useState([]);
+  const [selectedrowdata, setsellectedrowdata] = useState([]);
+  const [services, setServices] = useState([
+    {
+      Category: null,
+      SubCategory: null,
+      Issued_Asset: null,
+      Description: null,
+      Available: null,
+      Reason: null,
+      Quantity: null,
+    },
+  ]);
+
+  const columns2 = [
+    {
+      Header: "SRNO",
+      accessor: "UTD",
+      width: 10,
+    },
+    {
+      Header: "Asset NAME",
+      accessor: "Name",
+      width: 10,
+    },
+    {
+      Header: "Quantity",
+      accessor: "qty",
+      width: 10,
+    },
+    {
+      Header: "Serial No",
+      accessor: "Serial_No",
+      width: 10,
+    },
+    {
+      Header: "Model",
+      accessor: "Model",
+      width: 10,
+    },
+    {
+      Header: "Manufacturer",
+      accessor: "Manufacturer",
+      width: 10,
+    },
+    {
+      Header: "Description",
+      accessor: "Description",
+      width: 10,
+    },
+    {
+      Header: "Issue Qty",
+      accessor: "issue_qty",
+      Cell: ({ row }) => (
+        <input
+          id={`issue-qty-input-${row.index}`} // Give each input a unique ID for focus management
+          type="number"
+          value={row.original.issue_qty} // Show 1 if flag is 1
+          onChange={(e) => handleInputChangeforasset(e.target.value, row.index)}
+          onFocus={() => setFocusedIndex(row.index)} // Keep track of the focused input
+          style={{ width: "100%" }}
+          readOnly={row.original.flag == "1"} // Disable input if flag is 1
+          className="flex h-6 w-full rounded dark:bg-input bg-white px-3 py-0.5 text-sm shadow-sm transition-colors file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-slate-950 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-800 dark:placeholder:text-slate-400 dark:focus-visible:ring-slate-300"
+        />
+      ),
+    },
+    {
+      Header: "Series",
+      accessor: "flag",
+      width: 10,
+      Cell: ({ value }) => (value ? "Yes" : "No"),
+    },
+  ];
+
+  const handleInputChangeforasset = (value, rowIndex) => {
+    const updatedData = [...IssuedAsset];
+    console.log(updatedData[rowIndex]);
+    updatedData[rowIndex].issue_qty = value;
+    setIssuedAsset(updatedData);
+    const total = updatedData.reduce(
+      (acc, row) => acc + (parseInt(row.issue_qty, 10) || 0),
+      0
+    );
+    setTotalIssueQty(total);
+    setFocusedIndex(rowIndex);
+  };
+  useEffect(() => {
+    if (focusedIndex !== null) {
+      const input = document.getElementById(`issue-qty-input-${focusedIndex}`);
+      if (input) {
+        input.focus();
+      }
+    }
+  }, [IssuedAsset, focusedIndex]);
+
+  const handleInputChangeName = (name, value, index) => {
+    const newServices = services.map((service, i) => {
+      if (i === index) {
+        const updatedService = { ...service, [name]: value };
+
+        if (name === "SubCategory") {
+          const filteredItems = Itemname?.filter((item) => item.value == value);
+          updatedService.Category = filteredItems[0]?.Group_Id;
+          updatedService.Available = filteredItems[0]?.Available_Quantity || 0;
+        }
+
+        return updatedService; // Return the updated service
+      }
+
+      return service; // Return the original service if index doesn't match
+    });
+
+    setServices(newServices); // Update state with the modified services array
+  };
+
+  const handleChange = (index, e) => {
+    const { name, value } = e.target;
+    const newServices = services.map((service, i) => {
+      if (i === index) {
+        const updatedService = { ...service, [name]: value };
+        if (name === "Asset_Revoke_Qty") {
+          const Asset_Revoke_Qty = parseFloat(value) || 0;
+          const Available_Revoke = parseFloat(service.Available_Revoke) || 0;
+          if (Asset_Revoke_Qty > Available_Revoke) {
+            toast({
+              title: `Revoke Quantity Cannot Be Greater Then Available Revoke Quantity`,
+              variant: "destructive",
+            });
+            return service; // Return the original service object without updating
+          }
+        }
+        return updatedService;
+      }
+      return service;
+    });
+    setServices(newServices);
+  };
+
+  const handleInputChange = (name, value) => {
+    setformData((prevData) => ({
+      ...prevData,
+      [name]: value,
+    }));
+  };
+
+  useEffect(() => {
+    api();
+    branchapi();
+  }, []);
+
+  const api = async () => {
+    setIsClicked(true);
+    try {
+      const result = await axios.post(
+        `${process.env.NEXT_PUBLIC_URL}/payout/payout`,
+        {
+          multi_loc: user?.branch,
+        },
+        {
+          headers: {
+            compcode: user?.Comp_Code,
+            name: user?.name,
+            token: user?.email,
+          },
+        }
+      );
+      setBranch(result.data.branch);
+      setIsClicked(false);
+    } catch (err) {
+      console.log(err);
+    }
+    //show branch
+  };
+
+  const branchapi = async () => {
+    try {
+      const result = await axios.post(
+        `${process.env.NEXT_PUBLIC_URL}/asset/paymentmode`,
+        {
+          Req: true,
+          Location: user?.branch,
+        },
+        {
+          headers: {
+            compcode: user?.Comp_Code,
+            name: user?.name,
+          },
+        }
+      );
+      if (result.data.Item) {
+        setItemname(result.data.Item);
+      }
+    } catch (error) {
+      toast({
+        title: `${error.response?.data.Message}`,
+        variant: "destructive",
+      });
+      console.error("Error fetching data:", error);
+    }
+  };
+
+  const FindProducet = async (
+    index,
+    subcategory,
+    issueQuantity,
+    Issued_Asset,
+    AlreadyIssued
+  ) => {
+    setissueQuantity(issueQuantity);
+    setcurrentIndex(index);
+    try {
+      const result = await axios.post(
+        `${process.env.NEXT_PUBLIC_URL}/asset/FindallProduct`,
+        {
+          subcategory: subcategory,
+          branch: user?.branch,
+          AlreadyIssued: AlreadyIssued,
+          IssuedAsset: Issued_Asset,
+        },
+        {
+          headers: {
+            compcode: user?.Comp_Code,
+            name: user?.name,
+          },
+        }
+      );
+      console.log(Issued_Asset, "Issued_Asset");
+      setSelectAsset(result.data);
+      setIsDialogOpen(true);
+      setselectedRowIds(Issued_Asset);
+    } catch (error) {
+      toast({
+        title: `${error.response?.data.Message}`,
+        variant: "destructive",
+      });
+      console.error("Error fetching data:", error);
+    }
+  };
+
+  const addRow = () => {
+    console.log(services, "services");
+    setServices([
+      ...services,
+      {
+        Category: null,
+        SubCategory: null,
+        Issued_Asset: null,
+        Description: null,
+        Available: null,
+        SerialNo: null,
+        Reason: null,
+        Quantity: null,
+        Returnable: null,
+      },
+    ]);
+  };
+
+  const Inputchange = (name, value) => {
+    setformData((prevData) => ({
+      ...prevData,
+      [name]: value,
+    }));
+  };
+
+  const removeRow = (index) => {
+    const newServices = services.filter((_, i) => i !== index);
+    setServices(newServices);
+  };
+
+  const IssueData = async () => {
+    if (!formData.reallocation_date || formData.reallocation_date == "") {
+      toast({
+        title: `Enter Reallocation Date`,
+        variant: "destructive",
+      });
+      return;
+    }
+
+    const Revoke_Qty = services.filter(
+      (item) => item.Asset_Revoke_Qty == null || item.Asset_Revoke_Qty == ""
+    );
+
+    // Log an error if any Location matches formData.Location
+    if (Revoke_Qty.length > 0) {
+      toast({
+        title: "Revoke Quantity Cannot be Null",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    try {
+      await axios.post(
+        `${process.env.NEXT_PUBLIC_URL}/Asset/AssetTransferRevoke`,
+        {
+          Formdata: formData,
+          Service: services,
+          username: user?.name,
+        },
+        {
+          headers: {
+            compcode: user?.Comp_Code,
+            name: user?.name,
+          },
+        }
+      );
+      toast({
+        title: `Asset Revoked Successfully`,
+        variant: "default",
+      });
+      setformData(initialPurchaseReq);
+      setServices([]);
+      setIsClicked(false);
+      history.back();
+    } catch (err) {
+      toast({
+        title: `${err.response?.data.message}`,
+        variant: "default",
+      });
+      console.log(err);
+    }
+  };
+
+  const approver = async () => {
+    const totalIssueQty = selectedrowdata.reduce(
+      (sum, row) => sum + (parseFloat(row.issue_qty) || 0),
+      0
+    );
+    if (totalIssueQty != issueQuantity) {
+      toast({
+        title: `Selected Asset Cannot Be Greater Or Less then Issue Quantity`,
+        variant: "destructive",
+      });
+      return;
+    }
+
+    const newServices = services.map((service, i) => {
+      if (i === currentIndex) {
+        const updatedService = { ...service, Issued_Asset: selectedrowdata };
+        return updatedService;
+      }
+      return service;
+    });
+    setServices(newServices);
+    setIsDialogOpen(false);
+    setsellectedrowdata([]);
+  };
+
+  useEffect(() => {
+    AddCategory();
+  }, []);
+  const AddCategory = async () => {
+    setAssetcategory([]);
+    try {
+      const result = await axios.post(
+        `${process.env.NEXT_PUBLIC_URL}/Asset/PurchaseEntryAsset`,
+        {},
+        {
+          headers: { compcode: user?.Comp_Code, name: user?.name },
+        }
+      );
+      console.log(result.data, "result.data");
+      setAssetcategory(result.data);
+    } catch (error) {
+      console.error("Error fetching sequence number:", error);
+    }
+  };
+
+  const AddSubCategory = async () => {
+    setAssetSubcategory([]);
+    try {
+      const result = await axios.post(
+        `${process.env.NEXT_PUBLIC_URL}/Asset/findsub`,
+        {
+          Category: formData.Category,
+          issue: true,
+        },
+        {
+          headers: { compcode: user?.Comp_Code, name: user?.name },
+        }
+      );
+      console.log(result.data, "result.data");
+      setAssetSubcategory(result.data.Result);
+    } catch (error) {
+      console.error("Error fetching sequence number:", error);
+    }
+  };
+
+  useEffect(() => {
+    AddSubCategory();
+  }, [formData.Category]);
+
+  const AddProduct = async () => {
+    setAsset_Product([]);
+    try {
+      const result = await axios.post(
+        `${process.env.NEXT_PUBLIC_URL}/Asset/FindAsset`,
+        {
+          Subcategory: formData.SubCategory,
+          Location: user?.branch,
+        },
+        {
+          headers: { compcode: user?.Comp_Code, name: user?.name },
+        }
+      );
+      setAsset_Product(result.data);
+    } catch (error) {
+      console.error("Error fetching sequence number:", error);
+    }
+  };
+
+  useEffect(() => {
+    AddProduct();
+  }, [formData.SubCategory]);
+
+  const GetProduct = async () => {
+    try {
+      const result = await axios.post(
+        `${process.env.NEXT_PUBLIC_URL}/Asset/GetAssetDtlForTransfer`,
+        {
+          Asset_Product: formData.FindAsset_Product,
+          Location: user?.branch,
+        },
+        {
+          headers: { compcode: user?.Comp_Code, name: user?.name },
+        }
+      );
+      setformData((prev) => ({
+        ...prev,
+        ...result.data.Result,
+      }));
+    } catch (error) {
+      console.error("Error fetching sequence number:", error);
+    }
+  };
+
+  useEffect(() => {
+    GetProduct();
+  }, [formData.FindAsset_Product]);
+
+  const purchasefill = async () => {
+    try {
+      const result = await axios.post(
+        `${process.env.NEXT_PUBLIC_URL}/Asset/Reallocationfill`,
+        {
+          UTD: search,
+        },
+        {
+          headers: {
+            compcode: user?.Comp_Code,
+            name: user?.name,
+          },
+        }
+      );
+      setformData(result.data.Asset_Reallocation);
+      setServices(result.data.Asset_Reallocation_DtlSR);
+    } catch (error) {
+      console.error("Error fetching data:", error);
+    }
+  };
+  useEffect(() => {
+    if (search) {
+      purchasefill();
+    }
+  }, [search]);
+  return (
+    <div>
+      <div className="grid grid-cols-12 gap-4">
+        <div className="lg:col-span-12 shadow rounded-lg  dark:bg-primary dark:bg-opacity-10 md:col-span-12 col-span-12">
+          <div className="rounded-t bg-white dark:bg-dark mb-0 px-6 py-1">
+            <div className="flex flex-col sm:flex-row items-center justify-between py-1">
+              <h1 className="flex items-center gap-2 font-bold text-pretty sm:text-sm md:text-lg lg:text-xl uppercase">
+                <AiOutlineAudit
+                  size={22}
+                  className="text-gray-700 dark:text-gray-300"
+                />
+                ASSET REALLOCATION
+              </h1>
+              <div className="flex flex-wrap gap-x-2">
+                <Button variant={"save"} onClick={IssueData}>
+                  Reallocate Asset
+                </Button>
+                <Button variant={"print"} onClick={() => history.back()}>
+                  Back
+                </Button>
+              </div>
+            </div>
+          </div>
+          <div className="grid grid-cols-12 gap-2 p-2">
+            <div className="col-span-12  lg:col-span-3  md:col-span-6">
+              <Ainput
+                handleInputChange={handleInputChange}
+                value={formData.Transfer_Date}
+                type={"date"}
+                title="Transfer Date"
+                name={"Transfer_Date"}
+                disabled
+              />
+            </div>
+
+            <div className="col-span-12  lg:col-span-3  md:col-span-6">
+              <Ainput
+                handleInputChange={handleInputChange}
+                value={formData.Category}
+                type={"text"}
+                title="Asset Category"
+                name={"Category"}
+                disabled
+              />
+            </div>
+            <div className="col-span-12  lg:col-span-3  md:col-span-6">
+              <Ainput
+                handleInputChange={handleInputChange}
+                value={formData.SubCategory}
+                type={"text"}
+                title="Asset SubCategory"
+                name={"SubCategory"}
+                disabled
+              />
+            </div>
+            <div className="col-span-12  lg:col-span-3  md:col-span-6">
+              <Ainput
+                handleInputChange={handleInputChange}
+                value={formData.Asset_Product}
+                type={"text"}
+                title="Asset"
+                name={"Asset_Product"}
+                disabled
+              />
+            </div>
+            <div className="col-span-12  lg:col-span-3  md:col-span-6">
+              <Fselect
+                name="Location"
+                option={branch}
+                isDisabled
+                handleInputChange={handleInputChange}
+                title={"Branch"}
+                initialValue={formData?.Location?.toString()}
+              />
+            </div>
+            <div className="col-span-12  lg:col-span-3  md:col-span-6">
+              <Ainput
+                handleInputChange={handleInputChange}
+                value={formData.Serial_No}
+                type={"text"}
+                title="Asset SerialNo"
+                name={"SerialNo"}
+                disabled
+              />
+            </div>
+            <div className="col-span-12  lg:col-span-3  md:col-span-6">
+              <Ainput
+                handleInputChange={handleInputChange}
+                value={formData.Manufacturer}
+                type={"text"}
+                title="Manufacturer"
+                name={"Manufacturer"}
+                disabled
+              />
+            </div>
+            <div className="col-span-12  lg:col-span-3  md:col-span-6">
+              <Ainput
+                handleInputChange={handleInputChange}
+                value={formData.Model}
+                type={"text"}
+                title="Model"
+                name={"Model"}
+                disabled
+              />
+            </div>
+            <div className="col-span-12  lg:col-span-3  md:col-span-6">
+              <Ainput
+                handleInputChange={handleInputChange}
+                value={formData.Quantity}
+                type={"text"}
+                title="Avaliable Quantity"
+                name={"Quantity"}
+                disabled
+              />
+            </div>
+            <div className="col-span-12  lg:col-span-6  md:col-span-6">
+              <Ainput
+                handleInputChange={handleInputChange}
+                value={formData.Description}
+                type={"text"}
+                disabled
+                title="Description"
+                name={"Description"}
+                disabled
+              />
+            </div>
+            <div className="col-span-12  lg:col-span-3  md:col-span-6">
+              <Ainput
+                handleInputChange={handleInputChange}
+                value={formData.Remark}
+                disabled
+                type={"text"}
+                title="Remark"
+                name={"Remark"}
+              />
+            </div>
+            <div className="col-span-12  lg:col-span-3  md:col-span-6">
+              <Ainput
+                handleInputChange={handleInputChange}
+                value={formData.reallocation_date}
+                type={"date"}
+                title="Reallocation Date"
+                name={"reallocation_date"}
+              />
+            </div>
+          </div>
+          <div className="">
+            <MediumTitle text="ASSET DETAILS" />
+            <div className=" lg:col-span-12 md:col-span-12 col-span-12 mt-3">
+              <hr className=" text-body-color m-3" />
+            </div>
+          </div>
+          <div className="mt-4">
+            <div className="overflow-x-scroll h-80">
+              <table className="table-auto w-full text-xs rounded-lg">
+                <thead className="top-0 z-1 sticky h-6 bg-white dark:bg-input rounded-lg text-black dark:text-white">
+                  <tr>
+                    <th className="py-3 border-t border-b border-body-color px-4 text-start">
+                      Asset Name
+                    </th>
+                    <th className="py-3 border-t border-b border-body-color px-4 text-start">
+                      SubCategory
+                    </th>
+                    <th className="py-3 border-t border-b border-body-color px-4 text-start">
+                      Category
+                    </th>
+                    <th className="py-3 border-t border-b border-body-color px-2 text-start">
+                      Description
+                    </th>
+                    <th className="py-3 border-t border-b border-body-color px-4 text-start">
+                      Remark
+                    </th>
+                    <th className="py-3 border-t border-b border-body-color px-2 text-start text-ellipsis whitespace-nowrap">
+                      Transfer Qty
+                    </th>
+                    <th className="py-3 border-t border-b border-body-color px-2 text-start text-ellipsis whitespace-nowrap">
+                      Available For Revoke
+                    </th>
+                    <th className="py-3 border-t border-b border-body-color px-2 text-start text-ellipsis whitespace-nowrap">
+                      Revoke Qty
+                    </th>
+                    <th className="py-3 border-t border-b border-body-color px-4 text-start">
+                      Add
+                    </th>
+                    <th className="py-3 border-t border-b border-body-color px-4 text-start">
+                      Remove
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {services.length === 0 && (
+                    <tr>
+                      <td colSpan="8" className="text-center m-2">
+                        <Button
+                          type="button"
+                          onClick={addRow}
+                          variant={"update"}
+                        >
+                          Add New Item
+                        </Button>
+                      </td>
+                    </tr>
+                  )}
+                  {services.map((service, index) => (
+                    <tr
+                      key={index}
+                      className="border-t border-b border-body-color"
+                    >
+                      <td className="py-2 px-1 w-32">
+                        <input
+                          type="text"
+                          step="0.01"
+                          name="Asset_Name"
+                          disabled
+                          value={service.Asset_Name}
+                          onChange={(e) => handleChange(index, e)}
+                          className="flex h-9 w-full rounded-md dark:bg-input bg-white px-2 py-1 text-sm shadow-sm transition-colors placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-slate-950 dark:border-slate-800 dark:placeholder:text-slate-400 dark:focus-visible:ring-slate-300"
+                        />
+                      </td>
+                      <td className="py-2 px-1 w-48">
+                        <FselectAsset
+                          initialValue={service.SubCategory}
+                          name="SubCategory"
+                          option={Itemname}
+                          isDisabled
+                          handleInputChange={handleInputChangeName}
+                          index={index}
+                          title={"Asset Category"}
+                          errorMsg={!Itemname.length ? "No options Found" : ""}
+                        />
+                      </td>
+                      <td className="py-2 px-1 w-48">
+                        <FselectAsset
+                          initialValue={service?.Category}
+                          name="Category"
+                          option={Assetcategory}
+                          handleInputChange={handleInputChangeName}
+                          isDisabled
+                          title={"Asset Category"}
+                          errorMsg={
+                            !Assetcategory.length ? "No options Found" : ""
+                          }
+                        />
+                      </td>
+
+                      <td className="py-2 px-1 w-[350px]">
+                        <input
+                          type="text"
+                          disabled
+                          name="Description"
+                          value={service.Description}
+                          onChange={(e) => handleChange(index, e)}
+                          className="flex h-9 w-full rounded-md dark:bg-input bg-white px-3 py-1 text-sm shadow-sm transition-colors placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-slate-950 dark:border-slate-800 dark:placeholder:text-slate-400 dark:focus-visible:ring-slate-300"
+                        />
+                      </td>
+                      <td className="py-2 px-1 w-80">
+                        <input
+                          type="text"
+                          name="Reason"
+                          disabled
+                          value={service.Reason}
+                          onChange={(e) => handleChange(index, e)}
+                          className="flex h-9 w-full rounded-md dark:bg-input bg-white px-3 py-1 text-sm shadow-sm transition-colors placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-slate-950 dark:border-slate-800 dark:placeholder:text-slate-400 dark:focus-visible:ring-slate-300"
+                        />
+                      </td>
+                      <td className="py-2 px-1 w-32">
+                        <input
+                          type="number"
+                          step="0.01"
+                          name="Asset_Issue_Qty"
+                          disabled
+                          value={service.Asset_Issue_Qty}
+                          onChange={(e) => handleChange(index, e)}
+                          className="flex h-9 w-full rounded-md dark:bg-input bg-white px-2 py-1 text-sm shadow-sm transition-colors placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-slate-950 dark:border-slate-800 dark:placeholder:text-slate-400 dark:focus-visible:ring-slate-300"
+                        />
+                      </td>
+                      <td className="py-2 px-1 w-32">
+                        <input
+                          type="number"
+                          step="0.01"
+                          name="Available_Revoke"
+                          disabled
+                          value={service.Available_Revoke}
+                          onChange={(e) => handleChange(index, e)}
+                          className="flex h-9 w-full rounded-md dark:bg-input bg-white px-2 py-1 text-sm shadow-sm transition-colors placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-slate-950 dark:border-slate-800 dark:placeholder:text-slate-400 dark:focus-visible:ring-slate-300"
+                        />
+                      </td>
+                      <td className="py-2 px-1 w-32">
+                        <input
+                          type="number"
+                          step="0.01"
+                          name="Asset_Revoke_Qty"
+                          value={service.Asset_Revoke_Qty}
+                          onChange={(e) => handleChange(index, e)}
+                          className="flex h-9 w-full rounded-md dark:bg-input bg-white px-2 py-1 text-sm shadow-sm transition-colors placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-slate-950 dark:border-slate-800 dark:placeholder:text-slate-400 dark:focus-visible:ring-slate-300"
+                        />
+                      </td>
+                      <td className="py-2 px-3 w-14">
+                        <Button
+                          type="button"
+                          onClick={addRow}
+                          variant={"update"}
+                        >
+                          Add Item
+                        </Button>
+                      </td>
+                      <td className="py-2 px-0 w-14">
+                        <Button
+                          type="button"
+                          onClick={() => removeRow(index)}
+                          variant={"print"}
+                        >
+                          Remove
+                        </Button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div className="col-span-12 mt-2 items-center">
+            <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+              <DialogContent className="w-full max-w-screen-lg  bg-off dark:bg-input ">
+                <DialogHeader>
+                  <DialogTitle>Assets</DialogTitle>
+                  <hr className="bg-body-color" />
+                  <DialogDescription>
+                    <div className="grid grid-cols-1 gap-4">
+                      <DataTable
+                        columns={columns2}
+                        selectValue="UTD"
+                        data={selectAsset}
+                        setsellectedrowdata={setsellectedrowdata}
+                        selectedRowIds={selectedRowIds}
+                        height="400px"
+                        texta="Select Asset"
+                        selectedRow={formData}
+                        // onRowDoubleClick={doubleclicked}
+                        handleapprove={approver}
+                        Inputchange={Inputchange}
+                      />
+                    </div>
+                  </DialogDescription>
+                </DialogHeader>
+              </DialogContent>
+            </Dialog>
+          </div>
+        </div>
+      </div>
+      <HashloaderComponent isLoading={isClicked} />
+    </div>
+  );
+};
+
+export default PurchaseOrder;
