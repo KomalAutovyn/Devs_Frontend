@@ -15,7 +15,7 @@ import { GrUserAdmin } from "react-icons/gr";
 import { FaBalanceScale } from "react-icons/fa";
 import { Car, BadgeCheck, Wallet } from "lucide-react";
 import { RiBankFill } from "react-icons/ri";
-import Image from "next/image";
+import Image from "next/image"
 export const treeData = [
   {
     title: "Dashboard",
